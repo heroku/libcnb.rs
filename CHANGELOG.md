@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `libcnb`:
   - Updated the optional `cyclonedx-bom` dependency from `0.8` to `0.9`. ([#1034](https://github.com/heroku/libcnb.rs/pull/1034))
+- `libherokubuildpack`:
+  - Updated `reqwest` from `0.12` to `0.13`. ([#1018](https://github.com/heroku/libcnb.rs/pull/1018))
 
 ## [0.32.2] - 2026-11-17
 
