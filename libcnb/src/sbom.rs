@@ -71,3 +71,17 @@ pub(crate) fn cnb_sbom_path<P: AsRef<Path>>(
         .as_ref()
         .join(format!("{base_name}.sbom.{suffix}"))
 }
+
+#[cfg(test)]
+mod tests {
+    #[cfg(feature = "cyclonedx-bom")]
+    #[test]
+    fn try_from_cyclonedx_bom_writes_cyclonedx_1_3_json() {
+        let sbom = super::Sbom::try_from(cyclonedx_bom::models::bom::Bom::default()).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&sbom.data).unwrap();
+
+        assert_eq!(sbom.format, libcnb_data::sbom::SbomFormat::CycloneDxJson);
+        assert_eq!(json["bomFormat"], "CycloneDX");
+        assert_eq!(json["specVersion"], "1.3");
+    }
+}
