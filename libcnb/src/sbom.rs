@@ -47,7 +47,7 @@ impl TryFrom<cyclonedx_bom::models::bom::Bom> for Sbom {
     fn try_from(cyclonedx_bom: cyclonedx_bom::models::bom::Bom) -> Result<Self, Self::Error> {
         let mut data = Vec::new();
 
-        cyclonedx_bom.output_as_json_v1_3(&mut data)?;
+        cyclonedx_bom.output_as_json(&mut data, cyclonedx_bom::models::bom::SpecVersion::V1_3)?;
 
         Ok(Self {
             format: SbomFormat::CycloneDxJson,
