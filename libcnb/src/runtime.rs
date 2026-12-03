@@ -485,6 +485,96 @@ where
     })
 }
 
+#[cfg(test)]
+mod api_tests {
+    use super::libcnb_runtime;
+    use crate::Buildpack;
+    use crate::build::{BuildContext, BuildResult};
+    use crate::detect::{DetectContext, DetectResult};
+    use crate::exit_code;
+    use crate::generic::{GenericError, GenericPlatform};
+    use std::process::{Command, Output};
+
+    struct TestBuildpack;
+
+    impl Buildpack for TestBuildpack {
+        type Platform = GenericPlatform;
+        type Metadata = String;
+        type Error = GenericError;
+
+        fn detect(&self, _: DetectContext<Self>) -> crate::Result<DetectResult, Self::Error> {
+            unreachable!("the API gate test must not reach detect")
+        }
+
+        fn build(&self, _: BuildContext<Self>) -> crate::Result<BuildResult, Self::Error> {
+            unreachable!("the API gate test must not reach build")
+        }
+    }
+
+    #[test]
+    fn runtime_api_gate_helper() {
+        if std::env::var_os("LIBCNB_TEST_RUNTIME_API_GATE").is_some() {
+            libcnb_runtime(&TestBuildpack);
+        }
+    }
+
+    fn run_runtime(api: &str) -> Output {
+        let buildpack_dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            buildpack_dir.path().join("buildpack.toml"),
+            format!(
+                r#"api = "{api}"
+[buildpack]
+id = "libcnb/test"
+version = "1.0.0"
+[metadata]
+invalid = "expected a string, not a table"
+"#
+            ),
+        )
+        .unwrap();
+
+        Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "runtime::api_tests::runtime_api_gate_helper",
+                "--nocapture",
+            ])
+            .env_clear()
+            .env("LIBCNB_TEST_RUNTIME_API_GATE", "1")
+            .env("CNB_BUILDPACK_DIR", buildpack_dir.path())
+            .output()
+            .unwrap()
+    }
+
+    #[test]
+    fn runtime_accepts_api_0_11_before_reading_metadata() {
+        let output = run_runtime("0.11");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        // The test executable's name is deliberately not detect/build: reaching this
+        // error proves that API validation succeeded before full descriptor parsing.
+        assert_eq!(
+            output.status.code(),
+            Some(exit_code::GENERIC_UNEXPECTED_EXECUTABLE_NAME_ERROR),
+            "{stderr}"
+        );
+        assert!(stderr.contains("Expected the name of this executable"));
+    }
+
+    #[test]
+    fn runtime_rejects_api_0_10_before_reading_metadata() {
+        let output = run_runtime("0.10");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(exit_code::GENERIC_CNB_API_VERSION_ERROR),
+            "{stderr}"
+        );
+        assert!(stderr.contains("Cloud Native Buildpack API mismatch"));
+        assert!(stderr.contains("only supports CNB API 0.11"));
+    }
+}
+
 #[cfg(all(test, feature = "trace"))]
 mod tests {
     use super::{BuildArgs, DetectArgs, ExecutionPhase, run_phase};

@@ -145,6 +145,30 @@ mod tests {
     }
 
     #[test]
+    fn it_serializes_requires_metadata_version() {
+        #[derive(Serialize)]
+        struct Metadata {
+            version: String,
+        }
+
+        let mut require = Require::new("rust");
+        require
+            .metadata(Metadata {
+                version: String::from("1.96"),
+            })
+            .unwrap();
+        let build_plan = BuildPlanBuilder::new().requires(require).build();
+        let serialized = toml::to_string(&build_plan).unwrap();
+        let value = toml::from_str::<toml::Value>(&serialized).unwrap();
+
+        assert_eq!(
+            value["requires"][0]["metadata"]["version"].as_str(),
+            Some("1.96")
+        );
+        assert!(value["requires"][0].get("version").is_none());
+    }
+
+    #[test]
     fn it_serializes_metadata() {
         #[derive(Serialize)]
         struct Metadata {

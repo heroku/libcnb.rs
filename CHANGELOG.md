@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `libcnb`:
+  - Now targets [Buildpack API 0.11](https://github.com/buildpacks/spec/releases/tag/buildpack%2Fv0.11). Buildpacks must update the `api` key in `buildpack.toml` from `0.10` to `0.11`.
   - Updated the optional `cyclonedx-bom` dependency from `0.8` to `0.9`. ([#1034](https://github.com/heroku/libcnb.rs/pull/1034))
 
 ## [0.32.2] - 2026-11-17

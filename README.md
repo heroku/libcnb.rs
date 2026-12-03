@@ -13,7 +13,7 @@
 It is an opinionated implementation adding language constructs and convenience methods for working
 with the spec. It values strong adherence to the spec and data formats.
 
-It currently targets version `0.10` of the CNB [Buildpack API specification](https://github.com/buildpacks/spec/blob/buildpack/0.10/buildpack.md).
+It currently targets version `0.11` of the CNB [Buildpack API specification](https://github.com/buildpacks/spec/blob/buildpack/v0.11/buildpack.md).
 
 ## Quick Start Guide
 
@@ -78,7 +78,7 @@ Since we're writing a Cloud Native Buildpack, we also need a `buildpack.toml`. U
 file named `buildpack.toml` in the root of your project, right next to `Cargo.toml`.
 
 ```toml
-api = "0.10"
+api = "0.11"
 
 [buildpack]
 id = "libcnb-examples/my-buildpack"

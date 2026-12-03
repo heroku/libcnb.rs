@@ -41,7 +41,7 @@ pub use libcnb_data as data;
 const LIBCNB_SUPPORTED_BUILDPACK_API: data::buildpack::BuildpackApi =
     data::buildpack::BuildpackApi {
         major: 0,
-        minor: 10,
+        minor: 11,
     };
 
 /// Generates a main function for the given buildpack.

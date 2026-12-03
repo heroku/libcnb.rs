@@ -28,7 +28,7 @@ pub use version::*;
 /// use libcnb_data::buildpack::BuildpackDescriptor;
 ///
 /// let toml_str = r#"
-/// api = "0.10"
+/// api = "0.11"
 ///
 /// [buildpack]
 /// id = "foo/bar"
@@ -85,7 +85,7 @@ impl<BM> BuildpackDescriptor<BM> {
 /// use libcnb_data::buildpack_id;
 ///
 /// let toml_str = r#"
-/// api = "0.10"
+/// api = "0.11"
 ///
 /// [buildpack]
 /// id = "foo/bar"
@@ -147,7 +147,7 @@ pub struct ComponentBuildpackDescriptor<BM = GenericMetadata> {
 /// use libcnb_data::buildpack_id;
 ///
 /// let toml_str = r#"
-/// api = "0.10"
+/// api = "0.11"
 ///
 /// [buildpack]
 /// id = "foo/bar"
@@ -237,7 +237,7 @@ mod tests {
     #[allow(clippy::too_many_lines)]
     fn deserialize_component_buildpack() {
         let toml_str = r#"
-api = "0.10"
+api = "0.11"
 
 [buildpack]
 id = "foo/bar"
@@ -303,7 +303,7 @@ checksum = "abc123"
             buildpack_descriptor.api,
             BuildpackApi {
                 major: 0,
-                minor: 10
+                minor: 11
             }
         );
         assert_eq!(
@@ -418,7 +418,7 @@ checksum = "abc123"
     #[test]
     fn deserialize_composite_buildpack() {
         let toml_str = r#"
-api = "0.10"
+api = "0.11"
 
 [buildpack]
 id = "foo/bar"
@@ -461,7 +461,7 @@ checksum = "abc123"
             buildpack_descriptor.api,
             BuildpackApi {
                 major: 0,
-                minor: 10
+                minor: 11
             }
         );
         assert_eq!(
@@ -532,7 +532,7 @@ checksum = "abc123"
     #[test]
     fn deserialize_minimal_component_buildpack() {
         let toml_str = r#"
-api = "0.10"
+api = "0.11"
 
 [buildpack]
 id = "foo/bar"
@@ -546,7 +546,7 @@ version = "0.0.1"
             buildpack_descriptor.api,
             BuildpackApi {
                 major: 0,
-                minor: 10
+                minor: 11
             }
         );
         assert_eq!(
@@ -575,7 +575,7 @@ version = "0.0.1"
     #[test]
     fn deserialize_minimal_composite_buildpack() {
         let toml_str = r#"
-api = "0.10"
+api = "0.11"
 
 [buildpack]
 id = "foo/bar"
@@ -595,7 +595,7 @@ version = "0.0.1"
             buildpack_descriptor.api,
             BuildpackApi {
                 major: 0,
-                minor: 10
+                minor: 11
             }
         );
         assert_eq!(
@@ -631,7 +631,7 @@ version = "0.0.1"
     #[test]
     fn deserialize_buildpackdescriptor_component() {
         let toml_str = r#"
-api = "0.10"
+api = "0.11"
 
 [buildpack]
 id = "foo/bar"
@@ -648,7 +648,7 @@ version = "0.0.1"
     #[test]
     fn deserialize_buildpackdescriptor_composite() {
         let toml_str = r#"
-api = "0.10"
+api = "0.11"
 
 [buildpack]
 id = "foo/bar"
@@ -671,7 +671,7 @@ version = "0.0.1"
     #[test]
     fn reject_buildpack_with_both_targets_and_order() {
         let toml_str = r#"
-api = "0.10"
+api = "0.11"
 
 [buildpack]
 id = "foo/bar"
