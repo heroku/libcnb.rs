@@ -1,0 +1,14 @@
+[package]
+name = "execution-environments"
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+libcnb.workspace = true
+
+[dev-dependencies]
+libcnb-test.workspace = true
+tempfile = "3"

@@ -12,7 +12,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `libcnb`:
+  - Now targets [Buildpack API 0.12](https://github.com/buildpacks/spec/releases/tag/buildpack%2F0.12). Buildpacks must update the `api` key in `buildpack.toml` from `0.10` to `0.12` and use lifecycle 0.21+. ([#1037](https://github.com/heroku/libcnb.rs/pull/1037))
   - Updated the optional `cyclonedx-bom` dependency from `0.8` to `0.9`. ([#1034](https://github.com/heroku/libcnb.rs/pull/1034))
+
+### Added
+
+- `libcnb-data`:
+  - Added validated `ExecutionEnvironment` and `execution_environment!`, descriptor `Buildpack::execution_environments`, and process execution-environment selectors and builder methods. Manual `Buildpack` and `Process` initializers must supply the new fields. ([#1037](https://github.com/heroku/libcnb.rs/pull/1037))
+- `libcnb`:
+  - Added selected execution environments to detect/build contexts and structured errors for invalid `CNB_EXEC_ENV`. Manual context initializers must supply the new field. ([#1037](https://github.com/heroku/libcnb.rs/pull/1037))
+- `libcnb-test`:
+  - Added `BuildConfig::execution_environment` to pass `--exec-env` to pack 0.40+ (requires Platform API 0.15). ([#1037](https://github.com/heroku/libcnb.rs/pull/1037))
 
 ## [0.32.2] - 2026-11-17
 

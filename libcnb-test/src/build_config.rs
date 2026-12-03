@@ -1,4 +1,5 @@
 use libcnb_data::buildpack::BuildpackId;
+use libcnb_data::execution_environment::ExecutionEnvironment;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -8,6 +9,7 @@ pub use libcnb_package::CargoProfile;
 /// Configuration for a test.
 #[derive(Clone)]
 pub struct BuildConfig {
+    pub(crate) execution_environment: Option<ExecutionEnvironment>,
     pub(crate) app_dir: PathBuf,
     pub(crate) cargo_profile: CargoProfile,
     pub(crate) target_triple: String,
@@ -38,6 +40,7 @@ impl BuildConfig {
     /// ```
     pub fn new(builder_name: impl Into<String>, app_dir: impl AsRef<Path>) -> Self {
         Self {
+            execution_environment: None,
             app_dir: PathBuf::from(app_dir.as_ref()),
             cargo_profile: CargoProfile::Dev,
             target_triple: String::from("x86_64-unknown-linux-musl"),
@@ -136,6 +139,16 @@ impl BuildConfig {
     /// ```
     pub fn env(&mut self, k: impl Into<String>, v: impl Into<String>) -> &mut Self {
         self.env.insert(k.into(), v.into());
+        self
+    }
+
+    /// Selects the execution environment using `pack build --exec-env`.
+    ///
+    /// Requires pack 0.40+ and Platform API 0.15. When unset, no flag is passed.
+    /// Pack imposes stricter naming validation than [`ExecutionEnvironment`]. This does not
+    /// set `CNB_EXEC_ENV` in running containers; use [`crate::ContainerConfig::env`] for that.
+    pub fn execution_environment(&mut self, value: ExecutionEnvironment) -> &mut Self {
+        self.execution_environment = Some(value);
         self
     }
 

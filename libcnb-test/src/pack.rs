@@ -1,3 +1,4 @@
+use libcnb_data::execution_environment::ExecutionEnvironment;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Command;
@@ -5,6 +6,7 @@ use std::process::Command;
 /// Represents a `pack build` command.
 #[derive(Clone, Debug)]
 pub(crate) struct PackBuildCommand {
+    execution_environment: Option<ExecutionEnvironment>,
     build_cache_volume_name: String,
     builder: String,
     buildpacks: Vec<BuildpackReference>,
@@ -56,6 +58,7 @@ impl PackBuildCommand {
         launch_cache_volume_name: impl Into<String>,
     ) -> Self {
         Self {
+            execution_environment: None,
             build_cache_volume_name: build_cache_volume_name.into(),
             builder: builder.into(),
             buildpacks: Vec::new(),
@@ -77,6 +80,11 @@ impl PackBuildCommand {
 
     pub(crate) fn env(&mut self, k: impl Into<String>, v: impl Into<String>) -> &mut Self {
         self.env.insert(k.into(), v.into());
+        self
+    }
+
+    pub(crate) fn execution_environment(&mut self, value: ExecutionEnvironment) -> &mut Self {
+        self.execution_environment = Some(value);
         self
     }
 }
@@ -118,6 +126,10 @@ impl From<PackBuildCommand> for Command {
                     BuildpackReference::Path(path_buf) => path_buf.to_string_lossy().to_string(),
                 },
             ]);
+        }
+
+        if let Some(environment) = pack_build_command.execution_environment {
+            command.args(["--exec-env", environment.as_ref()]);
         }
 
         for (env_key, env_value) in &pack_build_command.env {
@@ -177,8 +189,23 @@ mod tests {
     use std::ffi::OsStr;
 
     #[test]
+    fn execution_environment_argument() {
+        let mut input =
+            PackBuildCommand::new("builder", "app", "image", "build-cache", "launch-cache");
+        let command: Command = input.clone().into();
+        assert!(!command.get_args().any(|arg| arg == "--exec-env"));
+        for value in ["production", "test", "custom"] {
+            input.execution_environment(value.parse().unwrap());
+            let command: Command = input.clone().into();
+            let args = command.get_args().collect::<Vec<_>>();
+            assert!(args.windows(2).any(|pair| pair == ["--exec-env", value]));
+        }
+    }
+
+    #[test]
     fn from_pack_build_command_to_command() {
         let mut input = PackBuildCommand {
+            execution_environment: None,
             build_cache_volume_name: String::from("build-cache-volume"),
             builder: String::from("builder:20"),
             buildpacks: vec![

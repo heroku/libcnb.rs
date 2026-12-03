@@ -11,6 +11,12 @@ pub type Result<T, E> = std::result::Result<T, Error<E>>;
 /// An error that occurred during buildpack execution.
 #[derive(thiserror::Error, Debug)]
 pub enum Error<E> {
+    #[error("Couldn't determine execution environment from CNB_EXEC_ENV: {0}")]
+    CannotDetermineExecutionEnvironment(std::env::VarError),
+
+    #[error("Invalid CNB_EXEC_ENV: {0}")]
+    InvalidExecutionEnvironment(libcnb_data::execution_environment::ExecutionEnvironmentError),
+
     #[error("Layer error: {0}")]
     LayerError(#[from] LayerError),
 
