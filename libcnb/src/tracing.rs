@@ -205,6 +205,7 @@ mod tests {
             keywords: Vec::new(),
             licenses: Vec::new(),
             sbom_formats: HashSet::new(),
+            execution_environments: Vec::new(),
         };
         let telemetry_path = "/tmp/libcnb-telemetry/company_com_foo-build.jsonl";
         _ = fs::remove_file(telemetry_path);

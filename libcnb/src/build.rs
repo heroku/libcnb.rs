@@ -22,6 +22,8 @@ use std::path::PathBuf;
 
 /// Context for the build phase execution.
 pub struct BuildContext<B: Buildpack + ?Sized> {
+    /// Selected `CNB_EXEC_ENV`, defaulting to `production` only when absent.
+    pub execution_environment: libcnb_data::execution_environment::ExecutionEnvironment,
     pub layers_dir: PathBuf,
     pub app_dir: PathBuf,
     pub buildpack_dir: PathBuf,

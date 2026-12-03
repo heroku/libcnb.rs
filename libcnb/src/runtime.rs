@@ -11,6 +11,7 @@ use crate::util::is_not_found_error_kind;
 use crate::{LIBCNB_SUPPORTED_BUILDPACK_API, Target, TomlFileError, exit_code};
 use libcnb_common::toml_file::{read_toml_file, write_toml_file};
 use libcnb_data::buildpack::ComponentBuildpackDescriptor;
+use libcnb_data::execution_environment::ExecutionEnvironment;
 use libcnb_data::store::Store;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -233,6 +234,8 @@ fn run_detect<B: Buildpack>(
     let target = context_target().inspect_err(trace_error)?;
 
     let detect_context = DetectContext {
+        execution_environment: context_execution_environment(env::var("CNB_EXEC_ENV"))
+            .inspect_err(trace_error)?,
         app_dir,
         buildpack_dir,
         target,
@@ -329,6 +332,8 @@ fn run_build<B: Buildpack>(
     let target = context_target().inspect_err(trace_error)?;
 
     let build_context = BuildContext {
+        execution_environment: context_execution_environment(env::var("CNB_EXEC_ENV"))
+            .inspect_err(trace_error)?,
         layers_dir: layers_dir.clone(),
         app_dir,
         platform,
@@ -485,6 +490,217 @@ where
     })
 }
 
+fn context_execution_environment<E: Debug>(
+    value: Result<String, env::VarError>,
+) -> crate::Result<ExecutionEnvironment, E> {
+    match value {
+        Ok(value) => value.parse().map_err(Error::InvalidExecutionEnvironment),
+        Err(env::VarError::NotPresent) => Ok(ExecutionEnvironment::default()),
+        Err(error) => Err(Error::CannotDetermineExecutionEnvironment(error)),
+    }
+}
+
+#[cfg(test)]
+mod execution_environment_tests {
+    use super::context_execution_environment;
+    use std::env::VarError;
+
+    #[test]
+    fn selected_value_is_preserved() {
+        for value in ["production", "test", "custom", "日本語", "*"] {
+            assert_eq!(
+                context_execution_environment::<()>(Ok(value.to_string()))
+                    .unwrap()
+                    .as_ref(),
+                value
+            );
+        }
+    }
+
+    #[test]
+    fn absent_value_defaults_to_production() {
+        assert_eq!(
+            context_execution_environment::<()>(Err(VarError::NotPresent))
+                .unwrap()
+                .as_ref(),
+            "production"
+        );
+    }
+
+    #[test]
+    fn invalid_selected_value_is_rejected() {
+        for value in ["invalid/name", "", " \n", "test environment"] {
+            assert!(matches!(
+                context_execution_environment::<()>(Ok(value.to_string())),
+                Err(crate::Error::InvalidExecutionEnvironment(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn non_unicode_value_is_rejected() {
+        assert!(matches!(
+            context_execution_environment::<()>(Err(VarError::NotUnicode(
+                std::ffi::OsString::from("invalid")
+            ))),
+            Err(crate::Error::CannotDetermineExecutionEnvironment(
+                VarError::NotUnicode(_)
+            ))
+        ));
+    }
+
+    struct ContextBuildpack;
+
+    #[allow(clippy::panic_in_result_fn)]
+    impl crate::Buildpack for ContextBuildpack {
+        type Platform = crate::generic::GenericPlatform;
+        type Metadata = crate::generic::GenericMetadata;
+        type Error = crate::generic::GenericError;
+
+        fn detect(
+            &self,
+            context: crate::detect::DetectContext<Self>,
+        ) -> crate::Result<crate::detect::DetectResult, Self::Error> {
+            assert_eq!(
+                context.execution_environment.as_ref(),
+                &std::env::var("EXPECTED_EXEC_ENV").unwrap()
+            );
+            crate::detect::DetectResultBuilder::pass().build()
+        }
+
+        fn build(
+            &self,
+            context: crate::build::BuildContext<Self>,
+        ) -> crate::Result<crate::build::BuildResult, Self::Error> {
+            assert_eq!(
+                context.execution_environment.as_ref(),
+                &std::env::var("EXPECTED_EXEC_ENV").unwrap()
+            );
+            crate::build::BuildResultBuilder::new().build()
+        }
+    }
+
+    #[test]
+    fn runtime_context_helper() {
+        if std::env::var_os("LIBCNB_TEST_EXEC_ENV").is_none() {
+            return;
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let plan = directory.path().join("plan.toml");
+        std::fs::write(&plan, "").unwrap();
+        let descriptor = || {
+            toml::from_str("api = \"0.12\"\n[buildpack]\nid = \"libcnb/test\"\nversion = \"1.0.0\"")
+                .unwrap()
+        };
+        let detect = super::libcnb_runtime_detect(
+            &ContextBuildpack,
+            descriptor(),
+            super::DetectArgs {
+                platform_dir_path: directory.path().to_path_buf(),
+                build_plan_path: plan.clone(),
+            },
+        );
+        let build = super::libcnb_runtime_build(
+            &ContextBuildpack,
+            descriptor(),
+            super::BuildArgs {
+                platform_dir_path: directory.path().to_path_buf(),
+                layers_dir_path: directory.path().to_path_buf(),
+                buildpack_plan_path: plan,
+            },
+        );
+        match std::env::var("EXPECTED_ERROR").as_deref() {
+            Ok("invalid-name") => {
+                assert!(matches!(
+                    detect,
+                    Err(crate::Error::InvalidExecutionEnvironment(_))
+                ));
+                assert!(matches!(
+                    build,
+                    Err(crate::Error::InvalidExecutionEnvironment(_))
+                ));
+            }
+            Ok("non-unicode") => {
+                assert!(matches!(
+                    detect,
+                    Err(crate::Error::CannotDetermineExecutionEnvironment(
+                        VarError::NotUnicode(_)
+                    ))
+                ));
+                assert!(matches!(
+                    build,
+                    Err(crate::Error::CannotDetermineExecutionEnvironment(
+                        VarError::NotUnicode(_)
+                    ))
+                ));
+            }
+            Err(VarError::NotPresent) => {
+                assert_eq!(detect.unwrap(), 0);
+                assert_eq!(build.unwrap(), 0);
+            }
+            other => panic!("unexpected expected error: {other:?}"),
+        }
+        println!("runtime context assertions completed");
+    }
+
+    #[test]
+    fn runtime_contexts_receive_selected_environment() {
+        let mut values = vec![
+            (None, None),
+            (Some(std::ffi::OsString::from("production")), None),
+            (Some("test".into()), None),
+            (Some("custom".into()), None),
+            (Some("".into()), Some("invalid-name")),
+            (Some(" \n".into()), Some("invalid-name")),
+            (Some("test environment".into()), Some("invalid-name")),
+            (Some("invalid/name".into()), Some("invalid-name")),
+        ];
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            values.push((
+                Some(std::ffi::OsString::from_vec(vec![0xff])),
+                Some("non-unicode"),
+            ));
+        }
+        for (value, expected_error) in values {
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            command
+                .args([
+                    "--exact",
+                    "runtime::execution_environment_tests::runtime_context_helper",
+                    "--nocapture",
+                ])
+                .env_clear()
+                .env("LIBCNB_TEST_EXEC_ENV", "1")
+                .env("CNB_BUILDPACK_DIR", ".")
+                .env("CNB_TARGET_OS", "linux")
+                .env("CNB_TARGET_ARCH", "amd64")
+                .env("CNB_TARGET_DISTRO_NAME", "ubuntu")
+                .env("CNB_TARGET_DISTRO_VERSION", "22.04");
+            command.env(
+                "EXPECTED_EXEC_ENV",
+                value
+                    .as_deref()
+                    .unwrap_or(std::ffi::OsStr::new("production")),
+            );
+            if let Some(value) = value {
+                command.env("CNB_EXEC_ENV", value);
+            }
+            if let Some(expected_error) = expected_error {
+                command.env("EXPECTED_ERROR", expected_error);
+            }
+            let output = command.output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+            assert!(
+                String::from_utf8_lossy(&output.stdout)
+                    .contains("runtime context assertions completed"),
+                "{output:?}"
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod api_tests {
     use super::libcnb_runtime;
@@ -548,8 +764,8 @@ invalid = "expected a string, not a table"
     }
 
     #[test]
-    fn runtime_accepts_api_0_11_before_reading_metadata() {
-        let output = run_runtime("0.11");
+    fn runtime_accepts_api_0_12_before_reading_metadata() {
+        let output = run_runtime("0.12");
         let stderr = String::from_utf8(output.stderr).unwrap();
         // The test executable's name is deliberately not detect/build: reaching this
         // error proves that API validation succeeded before full descriptor parsing.
@@ -562,8 +778,8 @@ invalid = "expected a string, not a table"
     }
 
     #[test]
-    fn runtime_rejects_api_0_10_before_reading_metadata() {
-        let output = run_runtime("0.10");
+    fn runtime_rejects_api_0_11_before_reading_metadata() {
+        let output = run_runtime("0.11");
         let stderr = String::from_utf8(output.stderr).unwrap();
         assert_eq!(
             output.status.code(),
@@ -571,7 +787,16 @@ invalid = "expected a string, not a table"
             "{stderr}"
         );
         assert!(stderr.contains("Cloud Native Buildpack API mismatch"));
-        assert!(stderr.contains("only supports CNB API 0.11"));
+        assert!(stderr.contains("only supports CNB API 0.12"));
+    }
+
+    #[test]
+    fn runtime_rejects_future_api() {
+        let output = run_runtime("0.13");
+        assert_eq!(
+            output.status.code(),
+            Some(exit_code::GENERIC_CNB_API_VERSION_ERROR)
+        );
     }
 }
 
@@ -649,6 +874,7 @@ mod tests {
                 keywords: Vec::new(),
                 licenses: Vec::new(),
                 sbom_formats: HashSet::new(),
+                execution_environments: Vec::new(),
             },
             stacks: Vec::new(),
             targets: Vec::new(),

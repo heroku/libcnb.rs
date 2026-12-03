@@ -1,3 +1,4 @@
+use crate::execution_environment::ExecutionEnvironment;
 use crate::newtypes::libcnb_newtype;
 use serde::{Deserialize, Serialize, Serializer};
 use std::path::PathBuf;
@@ -107,6 +108,9 @@ pub struct Label {
 #[derive(Deserialize, Serialize, Debug, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Process {
+    /// Eligible execution environments. Empty or `*` means all environments.
+    #[serde(default, rename = "exec-env", skip_serializing_if = "Vec::is_empty")]
+    pub execution_environments: Vec<ExecutionEnvironment>,
     pub r#type: ProcessType,
     pub command: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -177,12 +181,14 @@ pub struct ProcessBuilder {
 impl ProcessBuilder {
     /// Constructs a new `ProcessBuilder` with the following defaults:
     ///
+    /// * Empty `execution_environments`, allowing all execution environments
     /// * No additional, user-overridable, arguments to the command
     /// * `default` is `false`
     /// * `working_directory` will be `WorkingDirectory::App`.
     pub fn new(r#type: ProcessType, command: impl IntoIterator<Item = impl Into<String>>) -> Self {
         Self {
             process: Process {
+                execution_environments: Vec::new(),
                 r#type,
                 command: command.into_iter().map(Into::into).collect(),
                 args: Vec::new(),
@@ -235,6 +241,23 @@ impl ProcessBuilder {
     /// default during the export phase.
     pub fn default(&mut self, value: bool) -> &mut Self {
         self.process.default = value;
+        self
+    }
+
+    /// Adds an eligible execution environment (`*` selects all environments).
+    pub fn execution_environment(&mut self, value: ExecutionEnvironment) -> &mut Self {
+        self.process.execution_environments.push(value);
+        self
+    }
+
+    /// Adds eligible execution environments.
+    pub fn execution_environments(
+        &mut self,
+        values: impl IntoIterator<Item = ExecutionEnvironment>,
+    ) -> &mut Self {
+        for value in values {
+            self.execution_environment(value);
+        }
         self
     }
 
@@ -310,6 +333,76 @@ mod tests {
     use serde_test::{Token, assert_ser_tokens};
 
     #[test]
+    fn process_execution_environments_serialization() {
+        let process = ProcessBuilder::new(process_type!("web"), ["foo"])
+            .execution_environments([
+                "production".parse().unwrap(),
+                "test".parse().unwrap(),
+                "custom".parse().unwrap(),
+                "*".parse().unwrap(),
+            ])
+            .build();
+
+        assert_eq!(
+            toml::to_string(&process).unwrap(),
+            r#"exec-env = ["production", "test", "custom", "*"]
+type = "web"
+command = ["foo"]
+"#
+        );
+    }
+
+    #[test]
+    fn process_execution_environments_deserialization() {
+        let source = r#"
+type = "web"
+command = ["foo"]
+exec-env = ["production", "test", "custom", "*"]
+"#;
+        let process = toml::from_str::<Process>(source).unwrap();
+
+        assert_eq!(
+            process.execution_environments,
+            [
+                "production".parse::<ExecutionEnvironment>().unwrap(),
+                "test".parse().unwrap(),
+                "custom".parse().unwrap(),
+                "*".parse().unwrap(),
+            ]
+        );
+    }
+
+    #[test]
+    fn process_builder_execution_environments() {
+        assert_eq!(
+            ProcessBuilder::new(process_type!("web"), ["foo"])
+                .execution_environment("production".parse().unwrap())
+                .execution_environments(["test".parse().unwrap(), "custom".parse().unwrap()])
+                .execution_environment("*".parse().unwrap())
+                .build()
+                .execution_environments,
+            [
+                "production".parse::<ExecutionEnvironment>().unwrap(),
+                "test".parse().unwrap(),
+                "custom".parse().unwrap(),
+                "*".parse().unwrap(),
+            ]
+        );
+    }
+
+    #[test]
+    fn process_execution_environments_invalid_name() {
+        let source = r#"
+type = "web"
+command = ["foo"]
+exec-env = ["custom/invalid"]
+"#;
+
+        let error = toml::from_str::<Process>(source).unwrap_err();
+        assert!(error.to_string().contains("Invalid Value: custom/invalid"));
+    }
+
+    #[test]
     fn launch_builder_add_processes() {
         let launch = LaunchBuilder::new()
             .process(ProcessBuilder::new(process_type!("web"), ["web_command"]).build())
@@ -365,6 +458,7 @@ command = ["foo"]
         assert_eq!(
             toml::from_str::<Process>(toml_str),
             Ok(Process {
+                execution_environments: Vec::new(),
                 r#type: process_type!("web"),
                 command: vec![String::from("foo")],
                 args: Vec::new(),
@@ -412,6 +506,7 @@ working-dir = "dist"
         assert_eq!(
             process_builder.build(),
             Process {
+                execution_environments: Vec::new(),
                 r#type: process_type!("web"),
                 command: vec![String::from("java")],
                 args: Vec::new(),
@@ -425,6 +520,7 @@ working-dir = "dist"
         assert_eq!(
             process_builder.build(),
             Process {
+                execution_environments: Vec::new(),
                 r#type: process_type!("web"),
                 command: vec![String::from("java")],
                 args: Vec::new(),
@@ -438,6 +534,7 @@ working-dir = "dist"
         assert_eq!(
             process_builder.build(),
             Process {
+                execution_environments: Vec::new(),
                 r#type: process_type!("web"),
                 command: vec![String::from("java")],
                 args: Vec::new(),
@@ -456,6 +553,7 @@ working-dir = "dist"
                 .arg("bar")
                 .build(),
             Process {
+                execution_environments: Vec::new(),
                 r#type: process_type!("web"),
                 command: vec![String::from("java")],
                 args: vec![

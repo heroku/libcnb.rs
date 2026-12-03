@@ -4,6 +4,7 @@ mod stack;
 mod target;
 mod version;
 
+use crate::execution_environment::ExecutionEnvironment;
 use crate::generic::GenericMetadata;
 use crate::sbom::SbomFormat;
 pub use api::*;
@@ -28,7 +29,7 @@ pub use version::*;
 /// use libcnb_data::buildpack::BuildpackDescriptor;
 ///
 /// let toml_str = r#"
-/// api = "0.11"
+/// api = "0.12"
 ///
 /// [buildpack]
 /// id = "foo/bar"
@@ -85,7 +86,7 @@ impl<BM> BuildpackDescriptor<BM> {
 /// use libcnb_data::buildpack_id;
 ///
 /// let toml_str = r#"
-/// api = "0.11"
+/// api = "0.12"
 ///
 /// [buildpack]
 /// id = "foo/bar"
@@ -147,7 +148,7 @@ pub struct ComponentBuildpackDescriptor<BM = GenericMetadata> {
 /// use libcnb_data::buildpack_id;
 ///
 /// let toml_str = r#"
-/// api = "0.11"
+/// api = "0.12"
 ///
 /// [buildpack]
 /// id = "foo/bar"
@@ -188,6 +189,12 @@ pub struct CompositeBuildpackDescriptor<BM = GenericMetadata> {
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Buildpack {
+    /// Supported execution environments; `*` selects all environments.
+    ///
+    /// Uses the lifecycle's string-array format, rather than the released spec's table shape:
+    /// <https://github.com/buildpacks/lifecycle/blob/v0.21.30/buildpack/descriptor.go>.
+    #[serde(default, rename = "exec-env")]
+    pub execution_environments: Vec<ExecutionEnvironment>,
     pub id: BuildpackId,
     pub name: Option<String>,
     pub version: BuildpackVersion,
@@ -234,10 +241,57 @@ mod tests {
     use super::*;
 
     #[test]
+    fn execution_environments_string_array() {
+        let descriptor = r#"api = "0.12"
+[buildpack]
+id = "foo/bar"
+version = "1.0.0"
+exec-env = ["production", "test", "custom", "*"]
+"#;
+        let parsed = toml::from_str::<ComponentBuildpackDescriptor>(descriptor).unwrap();
+        assert_eq!(
+            parsed
+                .buildpack
+                .execution_environments
+                .iter()
+                .map(|value| value.as_str())
+                .collect::<Vec<_>>(),
+            ["production", "test", "custom", "*"]
+        );
+    }
+
+    #[test]
+    fn execution_environments_reject_table_shape() {
+        let descriptor = r#"api = "0.12"
+[buildpack]
+id = "foo/bar"
+version = "1.0.0"
+
+[[buildpack.exec-env]]
+name = "test"
+"#;
+
+        assert!(toml::from_str::<ComponentBuildpackDescriptor>(descriptor).is_err());
+    }
+
+    #[test]
+    fn execution_environments_invalid_name() {
+        let descriptor = r#"api = "0.12"
+[buildpack]
+id = "foo/bar"
+version = "1.0.0"
+exec-env = ["custom/invalid"]
+"#;
+
+        let error = toml::from_str::<ComponentBuildpackDescriptor>(descriptor).unwrap_err();
+        assert!(error.to_string().contains("Invalid Value: custom/invalid"));
+    }
+
+    #[test]
     #[allow(clippy::too_many_lines)]
     fn deserialize_component_buildpack() {
         let toml_str = r#"
-api = "0.11"
+api = "0.12"
 
 [buildpack]
 id = "foo/bar"
@@ -303,7 +357,7 @@ checksum = "abc123"
             buildpack_descriptor.api,
             BuildpackApi {
                 major: 0,
-                minor: 11
+                minor: 12
             }
         );
         assert_eq!(
@@ -418,7 +472,7 @@ checksum = "abc123"
     #[test]
     fn deserialize_composite_buildpack() {
         let toml_str = r#"
-api = "0.11"
+api = "0.12"
 
 [buildpack]
 id = "foo/bar"
@@ -461,7 +515,7 @@ checksum = "abc123"
             buildpack_descriptor.api,
             BuildpackApi {
                 major: 0,
-                minor: 11
+                minor: 12
             }
         );
         assert_eq!(
@@ -532,7 +586,7 @@ checksum = "abc123"
     #[test]
     fn deserialize_minimal_component_buildpack() {
         let toml_str = r#"
-api = "0.11"
+api = "0.12"
 
 [buildpack]
 id = "foo/bar"
@@ -546,7 +600,7 @@ version = "0.0.1"
             buildpack_descriptor.api,
             BuildpackApi {
                 major: 0,
-                minor: 11
+                minor: 12
             }
         );
         assert_eq!(
@@ -567,6 +621,7 @@ version = "0.0.1"
         );
         assert_eq!(buildpack_descriptor.buildpack.licenses, Vec::new());
         assert_eq!(buildpack_descriptor.buildpack.sbom_formats, HashSet::new());
+        assert_eq!(buildpack_descriptor.buildpack.execution_environments, []);
         assert_eq!(buildpack_descriptor.stacks, []);
         assert_eq!(buildpack_descriptor.targets, []);
         assert_eq!(buildpack_descriptor.metadata, None);
@@ -575,7 +630,7 @@ version = "0.0.1"
     #[test]
     fn deserialize_minimal_composite_buildpack() {
         let toml_str = r#"
-api = "0.11"
+api = "0.12"
 
 [buildpack]
 id = "foo/bar"
@@ -595,7 +650,7 @@ version = "0.0.1"
             buildpack_descriptor.api,
             BuildpackApi {
                 major: 0,
-                minor: 11
+                minor: 12
             }
         );
         assert_eq!(
@@ -631,7 +686,7 @@ version = "0.0.1"
     #[test]
     fn deserialize_buildpackdescriptor_component() {
         let toml_str = r#"
-api = "0.11"
+api = "0.12"
 
 [buildpack]
 id = "foo/bar"
@@ -648,7 +703,7 @@ version = "0.0.1"
     #[test]
     fn deserialize_buildpackdescriptor_composite() {
         let toml_str = r#"
-api = "0.11"
+api = "0.12"
 
 [buildpack]
 id = "foo/bar"
@@ -671,7 +726,7 @@ version = "0.0.1"
     #[test]
     fn reject_buildpack_with_both_targets_and_order() {
         let toml_str = r#"
-api = "0.11"
+api = "0.12"
 
 [buildpack]
 id = "foo/bar"

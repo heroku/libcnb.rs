@@ -1,0 +1,7 @@
+api = "0.12"
+
+[buildpack]
+id = "libcnb-test-buildpacks/execution-environments"
+version = "0.1.0"
+name = "libcnb test buildpack: execution environments"
+exec-env = ["production", "test", "custom"]

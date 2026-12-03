@@ -5,6 +5,7 @@ pub mod build_plan;
 pub mod buildpack;
 pub mod buildpack_plan;
 pub mod exec_d;
+pub mod execution_environment;
 pub mod generic;
 pub mod launch;
 pub mod layer;

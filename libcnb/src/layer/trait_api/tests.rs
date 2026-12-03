@@ -897,6 +897,7 @@ fn build_context(temp_dir: &TempDir) -> BuildContext<TestBuildpack> {
     fs::create_dir_all(&buildpack_dir).unwrap();
 
     BuildContext {
+        execution_environment: crate::data::execution_environment::ExecutionEnvironment::default(),
         layers_dir,
         app_dir,
         buildpack_dir,
@@ -923,6 +924,7 @@ fn build_context(temp_dir: &TempDir) -> BuildContext<TestBuildpack> {
                 keywords: Vec::new(),
                 licenses: Vec::new(),
                 sbom_formats: HashSet::new(),
+                execution_environments: Vec::new(),
             },
             stacks: Vec::new(),
             targets: vec![BuildpackTarget {

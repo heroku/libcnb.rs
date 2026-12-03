@@ -8,6 +8,8 @@ use std::path::PathBuf;
 
 /// Context for the detect phase execution.
 pub struct DetectContext<B: Buildpack + ?Sized> {
+    /// Selected `CNB_EXEC_ENV`, defaulting to `production` only when absent.
+    pub execution_environment: libcnb_data::execution_environment::ExecutionEnvironment,
     pub app_dir: PathBuf,
     pub buildpack_dir: PathBuf,
     pub target: Target,

@@ -114,6 +114,10 @@ impl TestRunner {
             pack_command.env(key, value);
         });
 
+        if let Some(environment) = &config.execution_environment {
+            pack_command.execution_environment(environment.clone());
+        }
+
         for buildpack in &config.buildpacks {
             match buildpack {
                 BuildpackReference::CurrentCrate => {
