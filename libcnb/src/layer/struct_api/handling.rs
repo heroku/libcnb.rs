@@ -29,8 +29,10 @@ where
     MA: IntoAction<InvalidMetadataAction<M>, MAC, B::Error>,
     RA: IntoAction<RestoredLayerAction, RAC, B::Error>,
 {
-    // Errors aren't traced here. They're traced by the `libcnb-build-error` event instead.
-    let (layer_ref, metadata_migrated) = resolve_layer(
+    let ResolvedLayer {
+        layer_ref,
+        metadata_replaced,
+    } = resolve_layer(
         layer_types,
         invalid_metadata_action_fn,
         restored_layer_action_fn,
@@ -38,13 +40,21 @@ where
         layers_dir,
     )?;
 
-    trace_layer(layer_name, layer_types, &layer_ref.state, metadata_migrated);
+    // Failed layers aren't traced. The error goes back to the buildpack, and errors returned from
+    // `build` are already traced as `libcnb-build-error`.
+    trace_layer(layer_name, layer_types, &layer_ref.state, metadata_replaced);
 
     Ok(layer_ref)
 }
 
-/// A layer, and whether its metadata was replaced via [`InvalidMetadataAction::ReplaceMetadata`].
-type ResolvedLayer<B, MAC, RAC> = (LayerRef<B, MAC, RAC>, bool);
+struct ResolvedLayer<B, MAC, RAC>
+where
+    B: Buildpack + ?Sized,
+{
+    layer_ref: LayerRef<B, MAC, RAC>,
+    /// Whether the metadata was replaced via [`InvalidMetadataAction::ReplaceMetadata`].
+    metadata_replaced: bool,
+}
 
 fn resolve_layer<B, M, MA, RA, MAC, RAC>(
     layer_types: LayerTypes,
@@ -66,7 +76,10 @@ where
             layers_dir,
             EmptyLayerCause::NewlyCreated,
         )
-        .map(|layer_ref| (layer_ref, false)),
+        .map(|layer_ref| ResolvedLayer {
+            layer_ref,
+            metadata_replaced: false,
+        }),
         Ok(Some(layer_data)) => handle_restored_layer(
             layer_types,
             restored_layer_action_fn,
@@ -74,7 +87,10 @@ where
             layer_name,
             layers_dir,
         )
-        .map(|layer_ref| (layer_ref, false)),
+        .map(|layer_ref| ResolvedLayer {
+            layer_ref,
+            metadata_replaced: false,
+        }),
         Err(ReadLayerError::LayerContentMetadataParseError(_)) => {
             let layer_content_metadata = read_toml_file::<LayerContentMetadata>(
                 layers_dir.join(format!("{layer_name}.toml")),
@@ -96,7 +112,10 @@ where
                         layers_dir,
                         EmptyLayerCause::InvalidMetadataAction { cause },
                     )
-                    .map(|layer_ref| (layer_ref, false))
+                    .map(|layer_ref| ResolvedLayer {
+                        layer_ref,
+                        metadata_replaced: false,
+                    })
                 }
                 (InvalidMetadataAction::ReplaceMetadata(metadata), _) => {
                     replace_layer_metadata(layers_dir, layer_name, metadata).map_err(|error| {
@@ -114,7 +133,10 @@ where
                         layer_name,
                         layers_dir,
                     )
-                    .map(|layer_ref| (layer_ref, true))
+                    .map(|layer_ref| ResolvedLayer {
+                        layer_ref,
+                        metadata_replaced: true,
+                    })
                 }
             }
         }
@@ -173,7 +195,7 @@ fn trace_layer<MAC, RAC>(
     layer_name: &LayerName,
     layer_types: LayerTypes,
     state: &LayerState<MAC, RAC>,
-    metadata_migrated: bool,
+    metadata_replaced: bool,
 ) {
     let (layer_state, empty_cause) = match state {
         LayerState::Restored { .. } => ("restored", None),
@@ -194,7 +216,7 @@ fn trace_layer<MAC, RAC>(
         layer_cache = layer_types.cache,
         layer_state,
         layer_empty_cause = empty_cause,
-        layer_metadata_migrated = metadata_migrated,
+        layer_metadata_replaced = metadata_replaced,
         "libcnb-layer"
     );
 }
@@ -717,7 +739,7 @@ mod tests {
     fn layer_event(
         layer_state: &str,
         layer_empty_cause: Option<&str>,
-        layer_metadata_migrated: bool,
+        layer_metadata_replaced: bool,
     ) -> BTreeMap<&'static str, String> {
         let mut fields = BTreeMap::from([
             ("layer_name", "test_layer".to_string()),
@@ -726,8 +748,8 @@ mod tests {
             ("layer_cache", "true".to_string()),
             ("layer_state", layer_state.to_string()),
             (
-                "layer_metadata_migrated",
-                layer_metadata_migrated.to_string(),
+                "layer_metadata_replaced",
+                layer_metadata_replaced.to_string(),
             ),
         ]);
         if let Some(layer_empty_cause) = layer_empty_cause {

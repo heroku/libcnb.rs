@@ -313,7 +313,7 @@ mod tests {
             ("layer_cache", "{\"boolValue\":true}"),
             ("layer_state", "{\"stringValue\":\"empty\"}"),
             ("layer_empty_cause", "{\"stringValue\":\"newly_created\"}"),
-            ("layer_metadata_migrated", "{\"boolValue\":false}"),
+            ("layer_metadata_replaced", "{\"boolValue\":false}"),
         ] {
             let attribute = format!("{{\"key\":\"{key}\",\"value\":{value}}}");
             assert!(
