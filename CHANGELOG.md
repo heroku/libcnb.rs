@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `libcnb`:
-  - `BuildContext::cached_layer` no longer loops forever when metadata from `InvalidMetadataAction::ReplaceMetadata` can't be deserialized. It now returns an error instead. ([#1029](https://github.com/heroku/libcnb.rs/pull/1029))
+  - `BuildContext::cached_layer` now returns `LayerError::ReplacementMetadataReadError` instead of overflowing the stack when metadata from `InvalidMetadataAction::ReplaceMetadata` can't be read back. ([#1029](https://github.com/heroku/libcnb.rs/pull/1029), [#1031](https://github.com/heroku/libcnb.rs/pull/1031))
+  - `ReadLayerError::LayerContentMetadataParseError` now includes the TOML parse error in its message. ([#1031](https://github.com/heroku/libcnb.rs/pull/1031))
 
 ## [0.32.2] - 2026-11-17
 
