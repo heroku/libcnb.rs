@@ -3,7 +3,7 @@ use std::{fs, io};
 #[derive(thiserror::Error, Debug)]
 pub enum DownloadError {
     #[error("HTTP error while downloading file: {0}")]
-    HttpError(#[from] reqwest::Error),
+    HttpError(#[from] ureq::Error),
 
     #[error("I/O error while downloading file: {0}")]
     IoError(#[from] io::Error),
@@ -34,14 +34,19 @@ pub fn download_file(
     uri: impl AsRef<str>,
     destination: impl AsRef<std::path::Path>,
 ) -> Result<(), DownloadError> {
-    let client = reqwest::blocking::ClientBuilder::new()
-        .use_rustls_tls()
-        .build()?;
+    let agent = ureq::Agent::config_builder()
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .new_agent();
 
-    let mut response = client.get(uri.as_ref()).send()?.error_for_status()?;
+    let response = agent.get(uri.as_ref()).call()?;
     let mut file = fs::File::create(destination.as_ref())?;
 
-    io::copy(&mut response, &mut file)?;
+    io::copy(&mut response.into_body().into_reader(), &mut file)?;
 
     Ok(())
 }
@@ -49,11 +54,11 @@ pub fn download_file(
 #[cfg(test)]
 mod test {
     use super::{DownloadError, download_file};
-    use indoc::indoc;
-    use reqwest::StatusCode;
     use tempfile::NamedTempFile;
 
+    // On macOS and Windows, the platform verifier uses the OS trust store and ignores `SSL_CERT_FILE`.
     #[test]
+    #[cfg(target_os = "linux")]
     fn test_self_signed_certificate() {
         // Using unsafe to modify environment variables is not thread-safe but acceptable here
         // since this test needs to simulate custom certificate scenarios and is the only test
@@ -76,7 +81,7 @@ mod test {
         // https://github.com/rustls/rustls-native-certs/blob/main/tests/badssl-com-chain.pem
         std::fs::write(
             &badssl_self_signed_cert,
-            indoc! { "
+            indoc::indoc! { "
              -----BEGIN CERTIFICATE-----
              MIIDeTCCAmGgAwIBAgIJAMnA8BB8xT6wMA0GCSqGSIb3DQEBCwUAMGIxCzAJBgNV
              BAYTAlVTMRMwEQYDVQQIDApDYWxpZm9ybmlhMRYwFAYDVQQHDA1TYW4gRnJhbmNp
@@ -121,11 +126,8 @@ mod test {
 
         let result = download_file("https://www.google.com/404", temp_file.path());
 
-        // The reqwest crate hides the actual error hierarchy so we neither can match against it
-        // nor create an instance for usage with assert_eq.
         match result {
-            Err(DownloadError::HttpError(error))
-                if error.is_status() && error.status() == Some(StatusCode::NOT_FOUND) => {}
+            Err(DownloadError::HttpError(ureq::Error::StatusCode(404))) => {}
             result => panic!("Unexpected result: {result:?}"),
         }
     }
